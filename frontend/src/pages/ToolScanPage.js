@@ -1,15 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { QrReader } from 'react-qr-barcode-scanner';
 
 const ToolScanPage = () => {
     const [scannedData, setScannedData] = useState('');
-    const [employee, setEmployee] = useState('');
+    const [employeeId, setEmployeeId] = useState('');
     const [condition, setCondition] = useState('');
+    const [employees, setEmployees] = useState([]);
+    const [message, setMessage] = useState('');
+
+    // Fetch employees for the dropdown
+    useEffect(() => {
+        axios.get('/api/employees').then(res => setEmployees(res.data)).catch(()=>{});
+    }, []);
 
     const handleScan = (data) => {
         if (data) {
-            setScannedData(data);
+            // QrReader may return object with text or a string
+            const text = typeof data === 'string' ? data : (data?.text || '');
+            setScannedData(text);
         }
     };
 
@@ -19,15 +28,14 @@ const ToolScanPage = () => {
 
     const handleSubmit = async () => {
         try {
-            const response = await axios.post('/api/tools/assign', {
-                toolId: scannedData,
-                employee,
-                condition
+            await axios.post('/api/transactions/checkout', {
+                tool_id: scannedData,
+                employee_id: employeeId,
+                checkout_condition: condition
             });
-            alert('Tool assigned successfully!');
+            setMessage('Tool checked out successfully!');
         } catch (error) {
-            console.error('Error assigning tool:', error);
-            alert('Failed to assign tool.');
+            setMessage('Failed to check out tool.');
         }
     };
 
@@ -35,25 +43,28 @@ const ToolScanPage = () => {
         <div>
             <h1>Tool Scan Page</h1>
             <QrReader
-                onScan={handleScan}
-                onError={handleError}
+                onResult={(result, error) => {
+                    if (!!result) handleScan(result?.text || result);
+                    if (!!error) handleError(error);
+                }}
                 style={{ width: '100%' }}
             />
             <div>
                 <p>Scanned Tool ID: {scannedData}</p>
+                <select value={employeeId} onChange={e => setEmployeeId(e.target.value)}>
+                    <option value="">Select Employee</option>
+                    {employees.map(emp => (
+                        <option key={emp.id} value={emp.id}>{emp.name}</option>
+                    ))}
+                </select>
                 <input
                     type="text"
-                    placeholder="Employee Name"
-                    value={employee}
-                    onChange={(e) => setEmployee(e.target.value)}
-                />
-                <input
-                    type="text"
-                    placeholder="Condition"
+                    placeholder="Tool Condition"
                     value={condition}
-                    onChange={(e) => setCondition(e.target.value)}
+                    onChange={e => setCondition(e.target.value)}
                 />
-                <button onClick={handleSubmit}>Assign Tool</button>
+                <button disabled={!scannedData || !employeeId} onClick={handleSubmit}>Check Out Tool</button>
+                {message && <p>{message}</p>}
             </div>
         </div>
     );
